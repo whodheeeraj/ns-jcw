@@ -53,6 +53,7 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
   <div id="err">WebGL is not available in this browser, so the animation cannot play.</div>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>window.THREE||document.write('<script src="../../vendor/three.min.js"><\/script>');</script>
 <script>
 "use strict";
 const DUR = 40, $ = id => document.getElementById(id), stage = $('stage');

@@ -167,7 +167,6 @@ export const sustainability = [
 
 export type Reel = {
   slug: string;
-  file: string;
   title: string;
   kicker: string;
   summary: string;
@@ -180,7 +179,6 @@ export type Reel = {
 export const reels: Reel[] = [
   {
     slug: 'spotless-300',
-    file: 'spotless-300.html',
     title: 'Spotless at 300 km/h',
     kicker: 'Story promo',
     summary:
@@ -192,7 +190,6 @@ export const reels: Reel[] = [
   },
   {
     slug: '40s-3d-promo',
-    file: '40s-3d-promo.html',
     title: 'Made in JCW',
     kicker: '40-second 3D promo',
     summary:
@@ -204,7 +201,6 @@ export const reels: Reel[] = [
   },
   {
     slug: 'bullet-train-wash',
-    file: 'bullet-train-wash.html',
     title: 'How a bullet train gets washed',
     kicker: 'Process animation',
     summary:

@@ -181,7 +181,7 @@ export function ReelGallery({ headingLevel = 'h3' }: { headingLevel?: 'h2' | 'h3
               style={{ height: 'min(76vh, 160vw, 760px)', aspectRatio: '9 / 16', width: 'auto' }}
             >
               <iframe
-                src={`${BASE}/reels/${reel.file}`}
+                src={`${BASE}/reels/${reel.slug}/`}
                 title={reel.title}
                 className="h-full w-full border-0"
                 allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
@@ -194,7 +194,7 @@ export function ReelGallery({ headingLevel = 'h3' }: { headingLevel?: 'h2' | 'h3
                 {reel.meta}
               </p>
               <a
-                href={`${BASE}/reels/${reel.file}`}
+                href={`${BASE}/reels/${reel.slug}/`}
                 target="_blank"
                 rel="noreferrer"
                 className="flex items-center gap-1.5 text-[11.5px] text-white/60 transition-colors hover:text-white"

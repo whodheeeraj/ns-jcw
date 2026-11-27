@@ -72,7 +72,8 @@ components/
 lib/
   content.ts            all copy, products, reels, stats in one editable file
 public/
-  reels/*.html          the three reels, kept as standalone WebGL pages
+  reels/<slug>/index.html   the three reels, kept as standalone WebGL pages
+  vendor/three.min.js       local Three.js fallback if the CDN is blocked
   img/                  poster frames + brand photo
 legacy/
   landing-page-draft.html   the original single-file concept this was ported from
@@ -80,13 +81,16 @@ legacy/
 
 ### Why the reels stay as standalone HTML
 
-Each reel is a self-contained WebGL page that owns its own camera, timeline and controls. Keeping
-them in `public/reels/` means:
+Each reel is a self-contained WebGL page that owns its own camera, timeline and controls. They live
+at `public/reels/<slug>/index.html` so the URL is a plain directory — `/reels/spotless-300/` — which
+resolves correctly on Vercel, Netlify, GitHub Pages and `npx serve` alike (a bare `.html` path 404s
+on some hosts). Keeping them there means:
 
 - no React/Three.js version conflicts,
 - no re-encoding when copy changes,
 - the same file can be screen-recorded or published as-is,
-- the landing page only pays for an iframe when someone presses play.
+- the landing page only pays for an iframe when someone presses play,
+- Three.js loads from a CDN with a local `public/vendor/three.min.js` fallback.
 
 The lightbox passes `autoplay`, `fullscreen` and `encrypted-media` permissions, traps focus,
 closes on `Escape` or backdrop click, and restores focus to the card that opened it.
@@ -95,13 +99,12 @@ closes on `Escape` or backdrop click, and restores focus to the card that opened
 
 ## Add or change a reel
 
-1. Drop the HTML file in `public/reels/`.
+1. Drop the HTML file in `public/reels/<slug>/index.html`.
 2. Add an entry to `reels` in `lib/content.ts`:
 
 ```ts
 {
   slug: 'my-reel',
-  file: 'my-reel.html',
   title: 'My reel',
   kicker: 'Story promo',
   summary: 'One line about it.',
