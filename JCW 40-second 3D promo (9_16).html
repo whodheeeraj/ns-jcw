@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>JCW – Made in Japan wash promo</title>
+<style>
+:root{
+  --bg:#e9eef3; --ov:#ffffff; --acc:#4cc3ff; --on-acc:#04121c; --btn:#4cc3ff;
+  color-scheme:light dark; box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#03060a}}
+:root[data-theme="dark"]{--bg:#03060a}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;height:100%;background:var(--bg);display:flex;align-items:center;justify-content:center;
+  font-family:"Helvetica Neue",Arial,"Segoe UI",sans-serif}
+/* 9:16 stage, sized to fit the viewport */
+.stage{position:relative;overflow:hidden;background:#04070c;aspect-ratio:9/16;
+  width:min(100vw,calc((100vh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))*9/16));
+  width:min(100vw,calc((100dvh - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))*9/16))}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.cue{position:absolute;left:0;right:0;text-align:center;padding:0 7%;color:var(--ov);font-weight:800;
+  line-height:1.08;font-size:calc(var(--u,4px)*7.4);opacity:0;pointer-events:none;letter-spacing:-.01em;
+  text-shadow:0 calc(var(--u,4px)*.5) calc(var(--u,4px)*3) rgba(0,0,0,.65)}
+.cue.top{top:11%}.cue.mid{top:34%}.cue.bot{bottom:24%}
+.cue b{display:block;color:var(--acc)}
+.cue span{display:block;font-size:.42em;font-weight:600;margin-top:.6em;letter-spacing:.02em}
+.cue small{display:block;font-size:.5em;font-weight:600}
+.cue.big b{font-size:2.8em;line-height:1}
+.cue .w{opacity:0}
+.tag{position:absolute;top:3.2%;left:5%;color:var(--ov);font-weight:800;font-size:calc(var(--u,4px)*3.6);
+  letter-spacing:.04em;padding:.35em .8em;border:calc(var(--u,4px)*.35) solid var(--acc);border-radius:99px;
+  background:rgba(4,12,20,.45)}
+.bar{position:absolute;left:0;right:0;bottom:0;height:calc(var(--u,4px)*.8);background:rgba(255,255,255,.15)}
+.bar i{display:block;height:100%;width:0;background:var(--acc)}
+.ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  background:rgba(3,6,10,.72);color:var(--ov);padding:8%}
+.ov[hidden]{display:none}
+.ov h1{margin:0 0 .4em;font-size:calc(var(--u,4px)*7);line-height:1.1}
+.ov p{margin:.8em 0 0;font-size:calc(var(--u,4px)*3.4);opacity:.85}
+button{font:inherit;cursor:pointer;border:0;color:var(--on-acc);background:var(--btn);font-weight:800;
+  border-radius:99px;padding:.7em 1.6em;font-size:calc(var(--u,4px)*4.2)}
+button:focus-visible{outline:3px solid var(--ov);outline-offset:3px}
+.ui{position:absolute;top:3%;right:5%;display:flex;gap:calc(var(--u,4px)*2);transition:opacity .3s}
+.ui button{padding:.5em .9em;font-size:calc(var(--u,4px)*3.6)}
+.stage.playing .ui{opacity:0}
+.stage.playing:hover .ui,.stage.playing .ui:focus-within{opacity:1}
+</style>
+</head>
+<body>
+<main class="stage" id="stage" aria-label="40 second 3D promotional animation for JCW vehicle washing systems">
+  <canvas id="gl"></canvas>
+  <div id="cues"></div>
+  <div class="tag">JCW</div>
+  <div class="ui" id="ui">
+    <button id="mute" aria-label="Mute sound" aria-pressed="false">Sound on</button>
+    <button id="again" aria-label="Replay from the start">Replay</button>
+  </div>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="ov" id="start">
+    <div>
+      <h1>Made in JCW</h1>
+      <button id="play">Play the 40 s promo</button>
+      <p id="msg">Best with sound on. Controls hide while it plays, so you can screen-record it.</p>
+    </div>
+  </div>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+"use strict";
+const DUR = 40;                       // total length in seconds
+const BPM_BEAT = 0.5;                 // 120 BPM -> one beat every 0.5 s
+const stage = document.getElementById('stage');
+const $ = id => document.getElementById(id);
+
+/* ---------- helpers: seeded RNG, easing, splines ---------- */
+let seed = 20470101;
+const R = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let x = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };
+const sm  = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+const win = (t, a, b, c, d) => sm(a, b, t) * (1 - sm(c, d, t));      // fade in a-b, hold, fade out c-d
+// Catmull-Rom through keyframes [[time, v1, v2, ...], ...]
+function spl(K, t, d) {
+  let i = 0; while (i < K.length - 2 && t > K[i + 1][0]) i++;
+  const a = K[i], b = K[i + 1], p0 = K[Math.max(i - 1, 0)], p3 = K[Math.min(i + 2, K.length - 1)];
+  const u = Math.min(1, Math.max(0, (t - a[0]) / (b[0] - a[0]))), u2 = u * u, u3 = u2 * u, o = [];
+  for (let k = 1; k <= d; k++) o.push(.5 * (2 * a[k] + (-p0[k] + b[k]) * u + (2 * p0[k] - 5 * a[k] + 4 * b[k] - p3[k]) * u2 + (-p0[k] + 3 * a[k] - 3 * b[k] + p3[k]) * u3));
+  return o;
+}
+
+/* ---------- timeline data ---------- */
+// car centre z (car faces +z; the wash gantry stands at z = 0)
+const KZ = [[0,-14],[4,-10],[10,-6],[13,-3],[24,5],[30,9],[34,9],[40,9]];
+const KCAM = [[0,3.2,1.2,-3],[4,-3.2,1.1,-4.5],[10,-4.2,2.2,-1],[13,3.8,1.5,-4],[18,4.4,1.4,1.5],[20,0,3.4,3],
+  [22,-4.4,1.6,3.5],[25,-3.4,1.8,12],[30,2.6,1.2,15.5],[36,.3,1.1,15],[40,0,1,13.2]];
+const KLOOK = [[0,0,.9,-13],[4,0,.8,-10],[10,0,1,-6],[13,0,1,-1.5],[18,0,1,.5],[20,0,1,1.8],
+  [22,0,1,3],[25,0,1,6],[30,0,1,9],[36,0,1,9],[40,0,1.05,9]];
+const CUES = [
+  {a:.4,b:3.9,y:'top',h:'Ever wondered how a vehicle gets <b>this clean?</b>'},
+  {a:4.6,b:9.7,y:'mid',words:['Dirt.','Dust.','Weather.'],gap:.8},
+  {a:10.7,b:16.6,y:'bot',h:'Washing systems,<b>engineered in Japan</b>'},
+  {a:17.4,b:23.4,y:'bot',h:'Every inch.<b>Every time.</b>'},
+  {a:24.4,b:29.7,y:'mid',words:['Trains','Buses','Trucks','Cars'],gap:.9},
+  {a:30.6,b:35.7,y:'top',big:1,h:'<small>Since</small><b>1947</b><span>Japan’s first car wash machine maker</span>'},
+  {a:36.3,b:40.5,y:'top',h:'<b>Made in JCW</b><span>ns-jcw.com</span>'}
+];
+const cueEls = CUES.map(c => { const e = document.createElement('div');
+  e.className = 'cue ' + c.y + (c.big ? ' big' : '');
+  if (c.words) c.words.forEach(w => { const s = document.createElement('div'); s.className = 'w'; s.textContent = w; e.appendChild(s); });
+  else e.innerHTML = c.h;
+  $('cues').appendChild(e); return e; });
+
+/* ---------- Three.js scene (all procedural) ---------- */
+let renderer, scene, camera, U = 4;
+const msg = $('msg');
+try {
+  renderer = new THREE.WebGLRenderer({canvas: $('gl'), antialias: true, powerPreference: 'high-performance'});
+} catch (e) { msg.textContent = 'WebGL is not available in this browser, so the animation cannot play.'; $('play').hidden = true; throw e; }
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.outputEncoding = THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+scene = new THREE.Scene();
+scene.background = new THREE.Color(0x04070c);
+scene.fog = new THREE.FogExp2(0x04070c, 0.028);
+camera = new THREE.PerspectiveCamera(60, 9 / 16, 0.1, 200);
+
+// procedural reflections: a tiny studio of light panels baked with PMREM
+{ const pm = new THREE.PMREMGenerator(renderer), es = new THREE.Scene();
+  es.add(new THREE.Mesh(new THREE.SphereGeometry(20, 16, 8), new THREE.MeshBasicMaterial({color: 0x0a1624, side: THREE.BackSide})));
+  [[0,9,0,10,.3,10,5],[-9,4,0,.3,4,12,3],[9,4,0,.3,4,12,3],[0,3,-9,10,3,.3,2],[0,3,9,10,3,.3,2]].forEach(p => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(p[3], p[4], p[5]), new THREE.MeshBasicMaterial({color: new THREE.Color(0xdff3ff).multiplyScalar(p[6])}));
+    m.position.set(p[0], p[1], p[2]); es.add(m); });
+  scene.environment = pm.fromScene(es, 0.04).texture; pm.dispose(); }
+
+// soft round sprite used by particles and the contact shadow
+const SPR = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+
+const BRAND = new THREE.Color(0x0a8fe0);
+// floor + lane edges + depth arches
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(140, 140), new THREE.MeshStandardMaterial({color: 0x0a121c, roughness: .28, metalness: .65, envMapIntensity: .7}));
+floor.rotation.x = -Math.PI / 2; scene.add(floor);
+const glowMat = new THREE.MeshBasicMaterial({color: BRAND.clone()});
+const stripMats = [glowMat];
+[-3.3, 3.3].forEach(x => { const m = new THREE.Mesh(new THREE.BoxGeometry(.08, .02, 140), glowMat); m.position.set(x, .01, 0); scene.add(m); });
+[-34,-26,-18,-10,10,18,26].forEach(z => {
+  const am = new THREE.MeshBasicMaterial({color: BRAND.clone().multiplyScalar(.7)}); stripMats.push(am);
+  [-5.5, 5.5].forEach(x => { const p = new THREE.Mesh(new THREE.BoxGeometry(.12, 4.5, .12), am); p.position.set(x, 2.25, z); scene.add(p); });
+  const b = new THREE.Mesh(new THREE.BoxGeometry(11.1, .12, .12), am); b.position.set(0, 4.5, z); scene.add(b); });
+
+// wash gantry at z = 0
+const metal = new THREE.MeshStandardMaterial({color: 0x2a3340, roughness: .4, metalness: .8});
+const bristle = new THREE.MeshStandardMaterial({color: 0x2b95d6, roughness: .8, metalness: 0, emissive: 0x06304d});
+const gantry = new THREE.Group(); scene.add(gantry);
+[-2.4, 2.4].forEach(x => { const p = new THREE.Mesh(new THREE.BoxGeometry(.4, 3.5, .7), metal); p.position.set(x, 1.75, 0); gantry.add(p);
+  const s = new THREE.Mesh(new THREE.BoxGeometry(.05, 3.2, .05), glowMat); s.position.set(x * .9, 1.75, .36); gantry.add(s); });
+const beam = new THREE.Mesh(new THREE.BoxGeometry(5.2, .45, .7), metal); beam.position.y = 3.55; gantry.add(beam);
+const bs = new THREE.Mesh(new THREE.BoxGeometry(4.4, .05, .05), glowMat); bs.position.set(0, 3.3, .36); gantry.add(bs);
+function brush(len, fins) { const g = new THREE.Group();
+  g.add(new THREE.Mesh(new THREE.CylinderGeometry(.24, .24, len, 14), metal));
+  for (let i = 0; i < fins; i++) { const pv = new THREE.Group(); pv.rotation.y = i * Math.PI * 2 / fins;
+    const f = new THREE.Mesh(new THREE.BoxGeometry(.5, len, .07), bristle); f.position.x = .3; pv.add(f); g.add(pv); }
+  return g; }
+const sideBrushes = [-1, 1].map(s => { const b = brush(2.3, 7); b.position.y = 1.2; b.userData.s = s; gantry.add(b); return b; });
+const topBrush = new THREE.Group(); const tb = brush(2.8, 7); tb.rotation.z = Math.PI / 2; topBrush.add(tb); gantry.add(topBrush);
+
+// car (faces +z)
+const paint = new THREE.MeshPhysicalMaterial({color: 0x5d4d3a, roughness: .85, metalness: .15, clearcoat: 0, clearcoatRoughness: .1});
+const glass = new THREE.MeshStandardMaterial({color: 0x0b1118, roughness: .15, metalness: .6});
+const dark = new THREE.MeshStandardMaterial({color: 0x101216, roughness: .7});
+const DIRTY = new THREE.Color(0x5d4d3a), CLEAN = new THREE.Color(0x0b86d6);
+const car = new THREE.Group(); scene.add(car);
+const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); car.add(m); return m; };
+add(new THREE.BoxGeometry(1.8, .55, 4.3), paint, 0, .65, 0);
+const cabGeo = new THREE.CylinderGeometry(.85, 1.2, .5, 4, 1); cabGeo.rotateY(Math.PI / 4); cabGeo.scale(1.15, 1, 1.4);
+add(cabGeo, glass, 0, 1.18, -.2);
+add(new THREE.BoxGeometry(1.15, .06, 1.35), paint, 0, 1.44, -.2);
+add(new THREE.BoxGeometry(1.84, .18, .2), dark, 0, .42, 2.15);
+add(new THREE.BoxGeometry(1.84, .18, .2), dark, 0, .42, -2.15);
+const lampMat = new THREE.MeshBasicMaterial({color: 0x99a6b2}), tailMat = new THREE.MeshBasicMaterial({color: 0x551111});
+[-.62, .62].forEach(x => { add(new THREE.BoxGeometry(.4, .14, .06), lampMat, x, .78, 2.16); add(new THREE.BoxGeometry(.4, .1, .06), tailMat, x, .78, -2.16); });
+const wheels = [];
+[[-.92,1.4],[.92,1.4],[-.92,-1.4],[.92,-1.4]].forEach(p => { const w = new THREE.Group(); w.position.set(p[0], .36, p[1]);
+  const tire = new THREE.Mesh(new THREE.CylinderGeometry(.36, .36, .26, 20), dark); tire.rotation.z = Math.PI / 2; w.add(tire);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(.2, .2, .28, 8), metal); hub.rotation.z = Math.PI / 2; w.add(hub);
+  car.add(w); wheels.push(w); });
+const shadow = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 5.4), new THREE.MeshBasicMaterial({map: SPR, color: 0x000000, transparent: true, opacity: .75, depthWrite: false}));
+shadow.rotation.x = -Math.PI / 2; shadow.position.y = .015; car.add(shadow);
+
+// lights
+const hemi = new THREE.HemisphereLight(0x7fa6c9, 0x080a10, .3); scene.add(hemi);
+const key = new THREE.DirectionalLight(0x9aa7b5, .6); key.position.set(4, 7, 5); scene.add(key);
+const rim = new THREE.PointLight(0x2aa8ff, 1, 18); scene.add(rim);
+const flash = new THREE.PointLight(0xffffff, 0, 16); scene.add(flash);
+const head = new THREE.PointLight(0xfff2d8, 0, 9); scene.add(head);
+
+// particles: every emitter is a pure function of time t, so update(t) stays stateless and scrub-safe
+function Emitter(n, o) {
+  const pos = new Float32Array(n * 3), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const m = new THREE.PointsMaterial({map: SPR, color: o.color, size: o.size, transparent: true, depthWrite: false, opacity: o.op,
+    blending: o.add ? THREE.AdditiveBlending : THREE.NormalBlending});
+  const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
+  const r = Float32Array.from({length: n * 6}, R);
+  return {n, pos, g, r, life: o.life, fn: o.fn, drive(t, k, a1, a2) {
+    const cnt = Math.floor(n * k);
+    for (let i = 0; i < n; i++) { const j = i * 3, b = i * 6;
+      if (i >= cnt) { pos[j + 1] = -999; continue; }
+      this.fn(r, b, ((t / this.life + r[b]) % 1) * this.life, pos, j, a1, a2); }
+    g.attributes.position.needsUpdate = true; } };
+}
+const nozzle = [[-2, 1.2, 0], [2, 1.2, 0], [0, 3.2, 0]];
+const spray = Emitter(900, {color: 0xbfe8ff, size: .09, life: .9, add: true, op: .85, fn(r, b, a, P, j) {
+  const o = nozzle[Math.floor(r[b + 1] * 3)], ty = r[b + 1] * 3 | 0, sx = r[b + 2] - .5, sy = r[b + 3] - .5;
+  const ox = o[0], oy = ty < 2 ? .3 + r[b + 4] * 1.9 : o[1], oz = (r[b + 5] - .5) * .5;
+  const dx = -ox, dy = (ty < 2 ? 1 : .7) - oy, L = Math.hypot(dx, dy) || 1, sp = 5 + r[b + 2] * 3;
+  P[j] = ox + dx / L * sp * a + sx * a * 2; P[j + 1] = Math.max(.03, oy + dy / L * sp * a + sy * a * 2 - 4.9 * a * a); P[j + 2] = oz + sx * a * 3; }});
+const foam = Emitter(380, {color: 0xffffff, size: .26, life: 2.6, add: false, op: .6, fn(r, b, a, P, j, cz) {
+  P[j] = (r[b + 1] - .5) * 1.9 + (r[b + 4] - .5) * a * .3; P[j + 1] = .8 + r[b + 2] * .7 + a * .22; P[j + 2] = cz + (r[b + 3] - .5) * 4.2; }});
+const dust = Emitter(420, {color: 0x8a7358, size: .13, life: 4, add: false, op: .5, fn(r, b, a, P, j, cz) {
+  P[j] = (r[b + 1] - .5) * 14 + a * 2.6; P[j + 1] = r[b + 2] * 3.2; P[j + 2] = cz + (r[b + 3] - .5) * 14 + Math.sin(a * 2 + r[b + 4] * 6) * .4; }});
+const spark = Emitter(260, {color: 0xfff2c0, size: .16, life: 1.3, add: true, op: .95, fn(r, b, a, P, j, cz) {
+  P[j] = (r[b + 1] - .5) * 2.2; P[j + 1] = .4 + r[b + 2] * 1.1 + a * .55; P[j + 2] = cz + (r[b + 3] - .5) * 4.6; }});
+
+/* ---------- THE master timeline ---------- */
+function update(t) {
+  const cz = spl(KZ, t, 1)[0], cl = sm(14.3, 19.2, t), act = win(t, 10.4, 12, 24.5, 26.5);
+  const bp = t >= 10 && t < 36 ? Math.exp(-((t / BPM_BEAT) % 1) * 6) : 0;       // kick-synced beat pulse
+
+  // car: position, wheel roll, dirty -> clean paint
+  car.position.set(0, .02 + (t < 34 ? Math.sin(t * 9) * .004 : 0), cz);
+  wheels.forEach(w => w.rotation.x = cz / .36);
+  paint.color.copy(DIRTY).lerp(CLEAN, cl); paint.roughness = .85 - .65 * cl; paint.metalness = .15 + .45 * cl;
+  paint.clearcoat = cl; paint.envMapIntensity = .3 + 1.1 * cl;
+  lampMat.color.setScalar(.6 + 2.4 * sm(21, 23, t));
+
+  // gantry: brushes spin and swing in
+  sideBrushes.forEach(b => { b.rotation.y = t * 9 * b.userData.s; b.position.x = b.userData.s * (2 - .65 * act); });
+  topBrush.rotation.x = t * 9; topBrush.position.y = 3.05 - 1.1 * act;
+  stripMats.forEach((m, i) => m.color.copy(BRAND).multiplyScalar((i ? .5 : .8) + (i ? .4 : 1.2) * (act * .5 + bp)));
+
+  // camera path (spline) + kick shake + fov push at the hero shot
+  const cp = spl(KCAM, t, 3), lk = spl(KLOOK, t, 3), sh = .012 * bp + .02 * act * Math.sin(t * 31);
+  camera.position.set(cp[0] + sh, cp[1] + sh * .6, cp[2]); camera.lookAt(lk[0], lk[1], lk[2]);
+  camera.fov = 60 - 12 * sm(28, 34, t) - 5 * sm(36, 40, t); camera.updateProjectionMatrix();
+
+  // lighting: moody and cold -> bright and warm, with flashes on the three big beats
+  const f10 = Math.exp(-Math.max(0, t - 10) * 5) * (t >= 10), f24 = Math.exp(-Math.max(0, t - 24) * 3.5) * (t >= 24), f30 = Math.exp(-Math.max(0, t - 30) * 3) * (t >= 30);
+  hemi.intensity = .25 + .45 * cl; key.intensity = .5 + 1.5 * cl + .5 * f24;
+  key.color.set(0x9aa7b5).lerp(new THREE.Color(0xfff1dc), cl);
+  rim.position.set(-3, 2.4, cz - 3); rim.intensity = 1.2 + 1.6 * bp + 2 * f10;
+  flash.position.set(0, 2.5, cz + 2); flash.intensity = 9 * f24 + 6 * f30;
+  head.position.set(0, .9, cz + 2.8); head.intensity = 2.2 * sm(21, 23, t);
+  renderer.toneMappingExposure = .85 + .35 * f10 + .5 * f24 + .35 * f30 + .15 * cl;
+
+  // particle emitters
+  spray.drive(t, act); foam.drive(t, win(t, 13.5, 15.5, 21.5, 24.5), cz);
+  dust.drive(t, win(t, 0, 1.5, 8.5, 11), cz); spark.drive(t, win(t, 22.5, 24.5, 34, 37), cz);
+
+  // UI text + progress
+  CUES.forEach((c, i) => { const e = cueEls[i], k = sm(c.a, c.a + .4, t) * (1 - sm(c.b - .4, c.b, t));
+    e.style.opacity = k; e.style.transform = `translateY(${(1 - sm(c.a, c.a + .6, t)) * U * 3}px)`;
+    if (c.words) for (let j = 0; j < e.children.length; j++) e.children[j].style.opacity = sm(c.a + j * c.gap, c.a + j * c.gap + .3, t); });
+  $('prog').style.width = (t / DUR * 100) + '%';
+}
+
+/* ---------- Web Audio: procedural score, scheduled on the audio clock ---------- */
+let ac = null, muted = false, muteNode = null, T0 = 0;
+function score(c, out) {
+  const at = s => T0 + s, nb = c.createBuffer(1, c.sampleRate * 2, c.sampleRate), d = nb.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+  const env = (g, t, a, dur, v) => { g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + a); g.gain.exponentialRampToValueAtTime(.0001, t + dur); };
+  const tone = (type, f, t, dur, v, lp = 4000, a = .01, f2) => { const o = c.createOscillator(), g = c.createGain(), F = c.createBiquadFilter();
+    o.type = type; o.frequency.setValueAtTime(f, at(t)); if (f2) o.frequency.exponentialRampToValueAtTime(f2, at(t) + dur * .6);
+    F.type = 'lowpass'; F.frequency.value = lp; o.connect(F).connect(g).connect(out); env(g, at(t), a, dur, v); o.start(at(t)); o.stop(at(t) + dur + .05); };
+  const noise = (t, dur, v, f0, f1, type = 'bandpass', a = .02) => { const s = c.createBufferSource(), F = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = nb; s.loop = true; F.type = type; F.Q.value = 1.2; F.frequency.setValueAtTime(f0, at(t)); F.frequency.exponentialRampToValueAtTime(f1, at(t) + dur);
+    s.connect(F).connect(g).connect(out); env(g, at(t), a, dur, v); s.start(at(t)); s.stop(at(t) + dur + .05); };
+  const roots = [55, 43.65, 65.41, 49], arp = [4, 6, 8, 12, 8, 6];
+  for (let b = 0; b < DUR / BPM_BEAT; b++) { const t = b * BPM_BEAT, root = roots[Math.floor(t / 2) % 4];
+    if (t >= 10 && t < 36) { tone('sine', 150, t, .22, .9, 400, .005, 42); tone('sawtooth', root, t, .42, .3, 320);
+      noise(t + .25, .05, .1, 9000, 9000, 'highpass', .005);
+      [0, .25].forEach((o, k) => tone('triangle', root * arp[(b * 2 + k) % 6], t + o, .2, .09, 2600)); }
+    else if (t < 10 && b % 4 === 0) tone('sine', 110, t, .3, .35, 300, .01, 40);       // heartbeat intro
+    if (b % 4 === 0 && t < 38) { tone('sawtooth', root * 4, t, 2.1, .035, 900, .6); tone('sawtooth', root * 6, t, 2.1, .02, 900, .6); } }
+  noise(0, 1.4, .12, 200, 3000);                                // opening whoosh
+  noise(7.5, 2.5, .22, 300, 7000, 'bandpass', 2);               // riser
+  tone('sine', 55, 10, 1.6, .9, 200, .005, 30); noise(10, .8, .25, 4000, 500);   // drop impact
+  noise(10.8, 14.7, .06, 5200, 5200, 'bandpass', 1.2);          // water spray hiss
+  noise(23, 1.5, .2, 400, 8000); tone('sine', 1319, 24, 1.6, .12, 5000);          // reveal
+  [880, 1109, 1319, 1760].forEach((f, i) => tone('sine', f, 30 + i * .12, 1.4, .1, 6000));
+  noise(29.5, .8, .15, 500, 6000);
+  [659, 880, 1319].forEach(f => tone('sine', f, 36.2, 2.6, .09, 5000));
+}
+
+/* ---------- player ---------- */
+let playing = false, pStart = 0;
+const clock = () => ac ? ac.currentTime - T0 : (performance.now() - pStart) / 1000;
+function loop() {
+  if (!playing) return;
+  const t = Math.min(clock(), DUR); update(t); renderer.render(scene, camera);
+  if (t >= DUR) { playing = false; stage.classList.remove('playing'); $('play').textContent = 'Play again'; $('start').hidden = false; return; }
+  requestAnimationFrame(loop);
+}
+function play() {
+  if (ac) { try { ac.close(); } catch (e) {} ac = null; }
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    const comp = ac.createDynamicsCompressor(), master = ac.createGain(); muteNode = ac.createGain(); muteNode.gain.value = muted ? 0 : 1;
+    T0 = ac.currentTime + .15; master.gain.setValueAtTime(.7, T0 + 38.4); master.gain.linearRampToValueAtTime(0, T0 + 40);
+    master.connect(comp); comp.connect(muteNode); muteNode.connect(ac.destination); score(ac, master); ac.resume();
+  } catch (e) { ac = null; pStart = performance.now() + 150; }          // silent fallback: use the wall clock
+  $('start').hidden = true; stage.classList.add('playing'); playing = true; requestAnimationFrame(loop);
+}
+$('play').onclick = play; $('again').onclick = play;
+$('mute').onclick = e => { muted = !muted; if (muteNode) muteNode.gain.value = muted ? 0 : 1;
+  e.currentTarget.textContent = muted ? 'Sound off' : 'Sound on'; e.currentTarget.setAttribute('aria-pressed', muted); };
+
+// keep the 9:16 canvas crisp at any size
+new ResizeObserver(() => { const w = stage.clientWidth, h = stage.clientHeight; U = w / 100; stage.style.setProperty('--u', U + 'px');
+  renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); update(playing ? clock() : 0); renderer.render(scene, camera); }).observe(stage);
+</script>
+</body>
+</html>
